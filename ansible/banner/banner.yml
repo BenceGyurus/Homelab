@@ -1,0 +1,136 @@
+---
+- name: ASCII art banner beallitasa az eszkozokre
+  hosts: "{{ target_hosts | default('all:!router') }}"
+  become: "{{ (ansible_user | default('')) != 'root' }}"
+  gather_facts: true
+
+  vars_files:
+    - banners.yml
+
+  vars:
+    enable_ssh_prelogin_banner: false
+    banner_content: |
+      {{ figlet_banner.stdout }}
+      {% if (effective_banner_subtitle | default('') | string | length) > 0 -%}
+      {{ effective_banner_subtitle }}
+      {% endif -%}
+      {% if effective_banner_show_info | bool -%}
+      ------------------------------------------------------------
+      Host: {{ ansible_facts['fqdn'] | default(ansible_facts['hostname']) }}
+      OS:   {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}
+      IP:   {{ ansible_facts['default_ipv4']['address'] | default(inventory_hostname) }}
+      ------------------------------------------------------------
+      {% endif -%}
+
+  tasks:
+    - name: Hosthoz tartozo banner konfig kikeresese
+      ansible.builtin.set_fact:
+        _banner_entry: >-
+          {{
+            (banners | default({}, true))[inventory_hostname]
+            if inventory_hostname in (banners | default({}, true))
+            else (
+              (banners | default({}, true))[(group_names | select('in', banners | default({}, true)) | list)[0]]
+              if (group_names | select('in', banners | default({}, true)) | list | length) > 0
+              else (
+                (banners | default({}, true))[ansible_facts['hostname']]
+                if ansible_facts['hostname'] in (banners | default({}, true))
+                else ''
+              )
+            )
+          }}
+
+    - name: Banner beallitasok feloldasa
+      ansible.builtin.set_fact:
+        effective_banner_name: >-
+          {{
+            banner_name | default(
+              (_banner_entry.name | default(ansible_facts['hostname'], true))
+              if (_banner_entry is mapping)
+              else (_banner_entry | default(ansible_facts['hostname'], true))
+            )
+          }}
+        effective_banner_font: >-
+          {{
+            banner_font | default(
+              (_banner_entry.font | default(banner_default_font, true))
+              if (_banner_entry is mapping)
+              else banner_default_font
+            )
+          }}
+        effective_banner_width: >-
+          {{
+            banner_width | default(
+              (_banner_entry.width | default(banner_default_width, true))
+              if (_banner_entry is mapping)
+              else banner_default_width
+            )
+          }}
+        effective_banner_show_info: >-
+          {{
+            banner_show_info | default(
+              (_banner_entry.show_info | default(banner_default_show_info))
+              if (_banner_entry is mapping)
+              else banner_default_show_info
+            )
+          }}
+        effective_banner_subtitle: >-
+          {{
+            banner_subtitle | default(
+              (_banner_entry.subtitle | default(''))
+              if (_banner_entry is mapping)
+              else ''
+            )
+          }}
+
+    - name: Figlet csomag telepitese
+      ansible.builtin.apt:
+        name: figlet
+        state: present
+        update_cache: true
+        cache_valid_time: 86400
+
+    - name: ASCII art banner generalasa figlet segitsegevel
+      ansible.builtin.command:
+        argv:
+          - figlet
+          - -w
+          - "{{ effective_banner_width }}"
+          - -f
+          - "{{ effective_banner_font }}"
+          - --
+          - "{{ effective_banner_name }}"
+      register: figlet_banner
+      changed_when: false
+
+    - name: Banner beallitasa az /etc/motd fajlba
+      ansible.builtin.copy:
+        content: "{{ banner_content }}"
+        dest: /etc/motd
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Pre-login SSH banner beallitasa az /etc/issue.net fajlba
+      ansible.builtin.copy:
+        content: "{{ banner_content }}"
+        dest: /etc/issue.net
+        owner: root
+        group: root
+        mode: "0644"
+      when: enable_ssh_prelogin_banner | bool
+
+    - name: SSH daemon Banner opcio engedelyezese
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^#?\s*Banner\s+'
+        line: "Banner /etc/issue.net"
+        validate: "sshd -t -f %s"
+      when: enable_ssh_prelogin_banner | bool
+      notify: SSH ujratoltese
+
+  handlers:
+    - name: SSH ujratoltese
+      ansible.builtin.service:
+        name: ssh
+        state: reloaded

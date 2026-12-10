@@ -1,0 +1,34 @@
+---
+# Alapertelmezett banner beallitasok (ha egy hostnal nincs kulon megadva)
+banner_default_font: "slant"
+banner_default_width: 200
+banner_default_show_info: false
+
+# Host-specifikus bannerek:
+# A kulcs lehet:
+#   1) Inventory IP / inventory_hostname (pl. "192.168.100.18") -> legmagasabb prioritas
+#   2) Inventory csoportnev (pl. "docker2", "proxmox")
+#   3) A gep OS hostname-je (ansible_facts['hostname'])
+#
+# Megadhato ket fele formatumban:
+#   - Egyszeru szoveg:
+#       docker2: "DOCKER 2"
+#
+#   - Reszletes objektum (minden mezo opcionalis):
+#       docker2:
+#         name: "HARBOR-NODE"
+#         font: "slant"           # figlet font (standard, slant, big, small, ...)
+#         width: 120              # max szelesseg karakterben
+#         subtitle: "Harbor + Prometheus + Grafana"
+#         show_info: true         # Host / OS / IP blokk megjelenitese
+
+banners:
+  torrent: "TORRENT"
+  proxmox: "PROXMOX"
+  docker: "DOCKER VM"
+  docker2: "DOCKER VM 2"
+  maildrop-vm: "MAILDROP"
+  cloudflare-tunnel: "CLOUDFLARE-TUNNEL"
+  loadbalancer: "LOADBALANCER"
+  playground: "PLAYGROUND"
+  agent-vm: "AGENT-VM"
